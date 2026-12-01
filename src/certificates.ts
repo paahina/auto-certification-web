@@ -58,6 +58,8 @@ export interface GenerationOutcome {
 export interface GenerationResponse {
   requestId: string
   results: GenerationOutcome[]
+  driveUrl?: string
+  status?: string
   mock?: boolean
 }
 

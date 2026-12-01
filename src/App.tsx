@@ -102,7 +102,10 @@ function App() {
       setResult(null)
       setGenerationError('')
       dialog.current?.close()
-      try { setResult(await generateCertificates(confirmation.event, confirmation.recipients)) }
+      try {
+        const response = await generateCertificates(confirmation.event, confirmation.recipients)
+        setResult({ ...response, results: Array.isArray(response.results) ? response.results : [] })
+      }
       catch (error) { setGenerationError(error instanceof Error ? error.message : 'Generation failed.') }
     } finally {
       setPending(false)
@@ -264,6 +267,7 @@ function App() {
                   </div>
                   <p className="mt-2 text-lg font-bold"><span className="text-ok">{result.results.filter(row => row.status === 'generated').length} generated</span> <span className="text-faint">·</span> <span className="text-muted">{result.results.filter(row => row.status === 'skipped').length} skipped</span> <span className="text-faint">·</span> <span className="text-bad">{result.results.filter(row => row.status === 'failed').length} failed</span></p>
                   <ul className="mt-2 space-y-2 text-sm text-muted">{result.results.map(row => <li key={row.id}><strong>{row.name}</strong> — {row.status}{row.reason ? `: ${row.reason}` : ''}{row.driveUrl && <> · <a className="text-action" href={row.driveUrl} target="_blank" rel="noreferrer">Open PDF</a></>}</li>)}</ul>
+                  {result.driveUrl && <p className="mt-4 text-sm"><a className="text-action font-semibold" href={result.driveUrl} target="_blank" rel="noreferrer">Open compiled PDF</a></p>}
                 </div>
               </div>
             </div>}

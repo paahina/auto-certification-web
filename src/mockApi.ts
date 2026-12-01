@@ -34,7 +34,12 @@ export async function generateCertificates(event: EventDetails, recipients: Reci
       const error = (payload as { error?: { message?: string; code?: string } }).error
       throw new Error(error?.message ?? error?.code ?? `Generation failed with HTTP ${response.status}.`)
     }
-    return payload as GenerationResponse
+    const wrapped = payload as GenerationResponse & { body?: GenerationResponse & { outcomes?: GenerationResponse['results'] } }
+    const batch = (wrapped.body && typeof wrapped.body === 'object' ? wrapped.body : wrapped) as GenerationResponse & { outcomes?: GenerationResponse['results']; driveUrl?: string }
+    if (!batch.results && batch.outcomes) {
+      return { requestId: batch.requestId, results: batch.outcomes, driveUrl: batch.driveUrl, status: batch.status, mock: false }
+    }
+    return batch as GenerationResponse
   }
   await wait(700)
   return { requestId, mock: true, results: recipients.map((recipient, index) => index === 1 ? { id: recipient.id, name: recipient.name, status: 'failed', reason: 'Simulated template failure.' } : { id: recipient.id, name: recipient.name, status: 'generated', driveUrl: `https://drive.google.com/file/d/mock-${recipient.id}/view` }) }
