@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-surface: var(--primary-surface);
+  --color-primary-on-surface: var(--primary-on-surface);
+  --color-on-primary: var(--on-primary);
+  --color-primary-emphasis: var(--primary-emphasis);
+  --color-secondary: var(--secondary);
+  --color-secondary-deep: var(--secondary-deep);
+  --color-on-secondary: var(--on-secondary);
+  --color-on-secondary-muted: var(--on-secondary-muted);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-idle: var(--idle);
+  --color-idle-soft: var(--idle-soft);
+}
+
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  font-synthesis: none;
+  --canvas: #F3F3F4;
+  --surface: #FFFFFF;
+  --subtle: #FAFAFA;
+  --line: #E4E3E4;
+  --line-strong: #B8B7B8;
+  --ink: #1C1C2E;
+  --muted: #545356;
+  --faint: #767478;
+  --primary: #F06A23;
+  --primary-hover: #CC5A1E;
+  --primary-surface: #FDE7DC;
+  --primary-on-surface: #1C1C2E;
+  --on-primary: #FFFFFF;
+  --primary-emphasis: #A84A19;
+  --secondary: #2F3179;
+  --secondary-deep: #212255;
+  --on-secondary: #F4F4F8;
+  --on-secondary-muted: #DDDDE9;
+  --ok: #137A43;
+  --ok-soft: #E6F4EC;
+  --warn: #9A5B00;
+  --warn-soft: #FDF3E1;
+  --bad: #B42318;
+  --bad-soft: #FDECEA;
+  --idle: #545356;
+  --idle-soft: #F0EFEF;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #12131F;
+  --surface: #1C1D2E;
+  --subtle: #161724;
+  --line: #2E2F42;
+  --line-strong: #3D3E52;
+  --ink: #F0F0F2;
+  --muted: #B5B4B5;
+  --faint: #9B999A;
+  --primary-hover: #F28044;
+  --primary-surface: #4B2E2C;
+  --primary-on-surface: #F0F0F2;
+  --primary-emphasis: #F28044;
+  --secondary: #282A67;
+  --on-secondary: #ECECF5;
+  --on-secondary-muted: #C0C0D8;
+  --ok: #4CCB84;
+  --ok-soft: #10301F;
+  --warn: #F2B14C;
+  --warn-soft: #33250C;
+  --bad: #F38B82;
+  --bad-soft: #3A1513;
+  --idle: #B5B4B5;
+  --idle-soft: #252636;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select, textarea { font: inherit; }
+h1, h2, p { margin: 0; }
+p { line-height: 1.5; }
+button, a, input[type='checkbox'], summary { cursor: pointer; }
+button:disabled, input:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--primary-emphasis); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
