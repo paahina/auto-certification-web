@@ -1,7 +1,12 @@
-﻿export const certificateTypes = ['Attendance', 'Completion'] as const
+﻿export interface CertificateOption { id: string; title: string; description: string }
+
+export const certificateTypes = [
+  { id: 'attendance', title: 'Certificate of Attendance', description: 'Recognizes participation in an event, workshop, or programme.' },
+  { id: 'completion', title: 'Certificate of Completion', description: 'Confirms completion of the required programme or training.' },
+] as const satisfies readonly CertificateOption[]
 
 export interface EventDetails {
-  certificateType: (typeof certificateTypes)[number]
+  certificateType: CertificateOption
   date: string
   place: string
   description: string
@@ -10,12 +15,50 @@ export interface EventDetails {
 export interface Recipient {
   id: string
   name: string
+  sourceRow?: number
 }
 
 export interface BatchRequest {
   submissionId: string
   event: EventDetails
   recipients: Recipient[]
+}
+
+export interface PreviewSettings {
+  spreadsheetUrl: string
+  sheetTab: string
+  nameColumn: string
+}
+
+export interface PreviewRecipient extends Recipient {
+  sourceRow: number
+  duplicate?: boolean
+}
+
+export interface SkippedRow {
+  sourceRow: number
+  reason: string
+}
+
+export interface RecipientPreview {
+  limit: number
+  recipients: PreviewRecipient[]
+  skipped: SkippedRow[]
+  mock?: boolean
+}
+
+export interface GenerationOutcome {
+  id: string
+  name: string
+  status: 'generated' | 'skipped' | 'failed'
+  reason?: string
+  driveUrl?: string
+}
+
+export interface GenerationResponse {
+  requestId: string
+  results: GenerationOutcome[]
+  mock?: boolean
 }
 
 export type BatchResponse =
@@ -33,6 +76,7 @@ export type BatchResponse =
 export function validateEvent(event: EventDetails) {
   const errors: Partial<Record<keyof EventDetails, string>> = {}
   const parsed = new Date(event.date)
+  if (!event.certificateType.id) errors.certificateType = 'Select a certificate type.'
   if (!event.date) errors.date = 'Enter the event date.'
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(event.date) || event.date.startsWith('0000-') ||
     Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== event.date) {
