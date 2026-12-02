@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { certificateTypes, validateEvent } from './certificates'
-import type { EventDetails, GenerationResponse, PreviewSettings, Recipient } from './certificates'
+import type { CertificateOption, EventDetails, GenerationResponse, PreviewSettings, Recipient } from './certificates'
 import { generateCertificates, previewRecipients } from './mockApi'
 import { Icon, SectionHeader } from './CertificateUi'
 import './App.css'
@@ -9,15 +9,31 @@ import './App.css'
 const fields = [
   ['date', 'Event date'],
   ['place', 'Place'],
+  ['introText', 'General intro text'],
   ['description', 'Description'],
 ] as const
 
 function App() {
   const [dark, setDark] = useState(false)
-  const [event, setEvent] = useState<EventDetails>({ certificateType: { id: '', title: '', description: '' }, date: '', place: '', description: '' })
+  const [view, setView] = useState<'generate' | 'admin'>('generate')
+  const [editingCertificate, setEditingCertificate] = useState<number | null>(null)
+  const [certificateDrafts, setCertificateDrafts] = useState<CertificateOption[]>(() => {
+    try {
+      const saved = localStorage.getItem('certificate-objects')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.every(item => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.introText === 'string' && typeof item.description === 'string')) return parsed
+      }
+    } catch { /* fall back to defaults */ }
+    return certificateTypes.map(type => ({ ...type }))
+  })
+  const now = new Date()
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
+  const [event, setEvent] = useState<EventDetails>({ certificateType: certificateTypes[0], date: today, place: '', introText: certificateTypes[0].introText, description: certificateTypes[0].description })
   const [errors, setErrors] = useState<ReturnType<typeof validateEvent>>({})
   const [mode, setMode] = useState<'single' | 'batch'>('single')
   const [singleName, setSingleName] = useState('')
+  const [recipientSearch, setRecipientSearch] = useState('')
   const [source, setSource] = useState<PreviewSettings>({ spreadsheetUrl: '', sheetTab: 'Recipients', nameColumn: 'A' })
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof previewRecipients>>['preview'] | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -31,11 +47,16 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null)
   const previewRequest = useRef(0)
   const recipients = preview?.recipients ?? []
+  const visibleRecipients = recipients.filter(row => row.name.toLowerCase().includes(recipientSearch.trim().toLowerCase()))
   const selectedRecipients = mode === 'single' ? (singleName.trim() ? [{ id: 'single', name: singleName.trim() }] : []) : recipients.filter(row => selected.has(row.id))
 
   useEffect(() => {
     if (confirmation) dialog.current?.showModal()
   }, [confirmation])
+
+  useEffect(() => {
+    localStorage.setItem('certificate-objects', JSON.stringify(certificateDrafts))
+  }, [certificateDrafts])
 
   function updateEvent<K extends keyof EventDetails>(key: K, value: EventDetails[K]) {
     const updated = { ...event, [key]: value }
@@ -89,7 +110,7 @@ function App() {
     }
     if (selectedRecipients.length === 0 || lock.current) return
     setConfirmation({
-      event: { ...event, place: event.place.trim(), description: event.description.trim() },
+      event: { ...event, place: event.place.trim(), introText: event.introText.trim(), description: event.description.trim() },
       recipients: selectedRecipients,
     })
   }
@@ -124,13 +145,22 @@ function App() {
               <p className="hidden text-xs text-on-secondary-muted sm:block">Service IT+ Operations Workspace</p>
             </div>
           </div>
-          <button type="button" className="theme" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setDark(!dark)}>
-            <Icon name={dark ? 'sun' : 'moon'} />
-            <span className="hidden sm:inline">{dark ? 'Light theme' : 'Dark theme'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <nav className="header-nav" aria-label="Workspace sections">
+              <button type="button" className={view === 'generate' ? 'header-nav-button active' : 'header-nav-button'} onClick={() => setView('generate')}>Generate certificates</button>
+              <button type="button" className={view === 'admin' ? 'header-nav-button active' : 'header-nav-button'} onClick={() => setView('admin')}>Certificate objects</button>
+            </nav>
+            <button type="button" className="theme" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} /><span className="hidden sm:inline">{dark ? 'Light theme' : 'Dark theme'}</span></button>
+          </div>
         </div>
       </header>
       <main className="frame py-8 lg:py-10">
+        {view === 'admin' ? <section className="panel admin-panel" aria-labelledby="admin-title">
+          <div className="p-6 sm:p-8"><p className="eyebrow mb-2">Administration</p><h2 id="admin-title" className="text-2xl font-bold tracking-tight">Certificate objects</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Manage the title, general intro text, and description used when a certificate type is selected.</p></div>
+          <div className="admin-cards">{certificateDrafts.map((draft, index) => <button type="button" className="admin-object-card" key={draft.id} onClick={() => setEditingCertificate(index)}><span className="admin-object-icon"><Icon name="file" /></span><span><strong>{draft.title || 'Untitled certificate'}</strong><small>{draft.id}</small></span><Icon name="chevron" className="ml-auto" /></button>)}</div>
+          {editingCertificate !== null && <div className="admin-modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setEditingCertificate(null) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="edit-certificate-title"><div className="flex items-start justify-between gap-4"><div><p className="eyebrow mb-1">Certificate object</p><h3 id="edit-certificate-title" className="text-xl font-bold">Edit certificate</h3></div><button type="button" className="icon-button" aria-label="Close editor" onClick={() => setEditingCertificate(null)}>×</button></div><div className="mt-6 grid gap-4">{(['title', 'introText', 'description'] as const).map(field => <div className="field" key={field}><label htmlFor={'edit-' + field}>{field === 'introText' ? 'General intro text' : field === 'title' ? 'Certificate title' : 'Description'}</label>{field === 'title' ? <input id={'edit-' + field} value={certificateDrafts[editingCertificate][field]} onChange={e => setCertificateDrafts(items => items.map((item, i) => i === editingCertificate ? { ...item, [field]: e.target.value } : item))} /> : <textarea id={'edit-' + field} value={certificateDrafts[editingCertificate][field]} onChange={e => setCertificateDrafts(items => items.map((item, i) => i === editingCertificate ? { ...item, [field]: e.target.value } : item))} />}</div>)}</div><div className="mt-6 flex justify-end"><button type="button" className="button-primary" onClick={() => setEditingCertificate(null)}>Done</button></div></section></div>}
+          <div className="flex justify-end border-t border-line p-6"><button type="button" className="button-primary" onClick={() => setView('generate')}>Return to generation form</button></div>
+        </section> : <>
         <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="eyebrow mb-2">New batch</p>
@@ -148,14 +178,14 @@ function App() {
                 <label htmlFor="certificateType">Certificate type <span className="text-bad" aria-hidden="true">*</span></label>
                 <div className="relative">
                 <select id="certificateType" className="appearance-none pr-10" value={event.certificateType.id} required disabled={pending} onChange={e => {
-                    const type = certificateTypes.find(option => option.id === e.target.value)
+                    const type = certificateDrafts.find(option => option.id === e.target.value)
                     if (type) {
-                      setEvent(previous => ({ ...previous, certificateType: type, description: type.description }))
-                      if (errors.description) setErrors(previous => ({ ...previous, description: undefined }))
+                      setEvent(previous => ({ ...previous, certificateType: type, introText: type.introText, description: type.description }))
+                      if (errors.description || errors.introText) setErrors(previous => ({ ...previous, description: undefined, introText: undefined }))
                     }
                   }}>
                     <option value="">Select a certificate type</option>
-                    {certificateTypes.map(type => <option value={type.id} key={type.id}>{type.title}</option>)}
+                    {certificateDrafts.map(type => <option value={type.id} key={type.id}>{type.title}</option>)}
                   </select>
                   <Icon name="chevron" className="pointer-events-none absolute top-3 right-3 size-5 rotate-90 text-muted" />
                 </div>
@@ -173,7 +203,7 @@ function App() {
                 }
                 return <div className="field" key={key}>
                   <label htmlFor={key}>{label} <span className="text-bad" aria-hidden="true">*</span></label>
-                  {key === 'description' ? <textarea {...props} placeholder="Event or programme title" /> :
+                  {key === 'introText' ? <textarea {...props} placeholder="General introduction shown on the certificate" /> : key === 'description' ? <textarea {...props} placeholder="Event or programme title" /> :
                     <input {...props} type={key === 'date' ? 'date' : 'text'} placeholder={key === 'place' ? 'Venue or online' : undefined} />}
                   {errors[key] && <p className="mt-1.5 text-xs font-medium text-bad" id={key + '-error'}>{errors[key]}</p>}
                 </div>
@@ -214,6 +244,7 @@ function App() {
                   <p className="text-sm font-semibold" aria-live="polite">{selected.size} of {recipients.length} recipients selected</p>
                   <button type="button" className="text-action text-xs" disabled={pending} onClick={() => setSelected(selected.size === recipients.length ? new Set() : new Set(recipients.map(row => row.id)))}>{selected.size === recipients.length ? 'Clear all' : 'Select all'}</button>
                 </div>
+                <div className="border-b border-line px-6 py-3"><label className="sr-only" htmlFor="recipient-search">Search recipients</label><input id="recipient-search" className="w-full rounded-lg border border-faint bg-surface px-3 py-2 text-sm" value={recipientSearch} placeholder="Search recipient names…" onChange={e => setRecipientSearch(e.target.value)} /></div>
                 <div className="max-h-[365px] overflow-auto">
                   <table className="recipient-table">
                     <thead className="sticky top-0 bg-surface">
@@ -224,7 +255,7 @@ function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {recipients.map(row => {
+                      {visibleRecipients.map(row => {
                         const included = selected.has(row.id)
                         return <tr key={row.id} className={included ? 'bg-primary-surface text-primary-on-surface' : 'hover:bg-subtle'}>
                           <td className="px-6 py-3.5"><input type="checkbox" aria-label={`Select ${row.name}, row ${row.id}`} checked={included} disabled={pending} onChange={() => toggleRecipient(row.id)} /></td>
@@ -267,7 +298,8 @@ function App() {
                   </div>
                   <p className="mt-2 text-lg font-bold"><span className="text-ok">{result.results.filter(row => row.status === 'generated').length} generated</span> <span className="text-faint">·</span> <span className="text-muted">{result.results.filter(row => row.status === 'skipped').length} skipped</span> <span className="text-faint">·</span> <span className="text-bad">{result.results.filter(row => row.status === 'failed').length} failed</span></p>
                   <ul className="mt-2 space-y-2 text-sm text-muted">{result.results.map(row => <li key={row.id}><strong>{row.name}</strong> — {row.status}{row.reason ? `: ${row.reason}` : ''}{row.driveUrl && <> · <a className="text-action" href={row.driveUrl} target="_blank" rel="noreferrer">Open PDF</a></>}</li>)}</ul>
-                  {result.driveUrl && <p className="mt-4 text-sm"><a className="text-action font-semibold" href={result.driveUrl} target="_blank" rel="noreferrer">Open compiled PDF</a></p>}
+                  <p className="mt-2 text-sm text-muted">{result.results.some(row => row.status === 'failed') ? 'Some certificates need attention.' : 'Your certificate PDF was generated successfully.'}</p>
+                  <div className="mt-4 flex flex-wrap items-center gap-3"><span className={`pill ${result.results.some(row => row.status === 'failed') ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'}`}>{result.results.some(row => row.status === 'failed') ? 'Completed with errors' : 'Successful'}</span>{result.driveUrl && <a className="button-primary" href={result.driveUrl} target="_blank" rel="noreferrer">View or download PDF <Icon name="file" className="size-4" /></a>}</div>
                 </div>
               </div>
             </div>}
@@ -275,6 +307,7 @@ function App() {
           </div>
         </section>
         <p className="mt-6 text-xs text-muted">Mock mode is active. Preview and generation do not call n8n or create Drive files.</p>
+        </>}
       </main>
 
       <dialog ref={dialog} aria-labelledby="confirm-title" onClose={() => setConfirmation(null)}>

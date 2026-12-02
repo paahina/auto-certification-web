@@ -6,6 +6,19 @@
 .mode-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); background: var(--subtle); padding: 8px 24px 0; }
 .mode-tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 12px 4px 10px; color: var(--muted); }
 .mode-tab.active { border-bottom-color: var(--primary); color: var(--primary-emphasis); }
+.header-nav { display: none; gap: 4px; }
+.header-nav-button { border: 1px solid transparent; border-radius: 7px; padding: 8px 10px; color: var(--on-secondary-muted); font-size: .75rem; font-weight: 600; }
+.header-nav-button:hover, .header-nav-button.active { border-color: color-mix(in srgb, var(--on-secondary) 35%, transparent); color: var(--on-secondary); background: color-mix(in srgb, var(--on-secondary) 10%, transparent); }
+.admin-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; padding: 0 24px 24px; }
+.admin-object-card { display: flex; width: 100%; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 16px; text-align: left; color: var(--ink); }
+.admin-object-card:hover { border-color: var(--primary-emphasis); background: var(--subtle); }
+.admin-object-card strong, .admin-object-card small { display: block; }
+.admin-object-card small { margin-top: 3px; color: var(--muted); font-size: .75rem; }
+.admin-object-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 8px; background: var(--subtle); padding: 8px; color: var(--primary-emphasis); }
+.admin-object-icon svg, .admin-object-card > svg { width: 18px; height: 18px; flex: none; }
+.admin-modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(16 16 32 / 65%); padding: 16px; }
+.admin-modal { width: min(560px, 100%); max-height: 92dvh; overflow: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 24px; color: var(--ink); box-shadow: 0 24px 80px rgb(16 16 32 / 30%); }
+@media (min-width: 768px) { .header-nav { display: flex; } }
 
 .field label { display: block; margin-bottom: 6px; font-size: .875rem; font-weight: 600; }
 .field :is(input, select, textarea) {
@@ -56,6 +69,7 @@ button:disabled { opacity: .6; }
 .recipient-table tbody tr:not(:last-child) { border-bottom: 1px solid var(--line); }
 input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--primary-emphasis); flex: none; }
 .result-layout { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 24px; }
+.result-layout ul { display: none; }
 .spinner { flex: none; border: 3px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

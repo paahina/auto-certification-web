@@ -1,0 +1,856 @@
+{
+  "name": "[TEST] Certificates - Generate",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "test-generate-certificates",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "66242907-229c-447d-928f-f9f485a65d11",
+      "name": "Generate Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e05607ca-abc2-4369-8e03-3c84aef82e35",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QxO4lkRqDoe1TeJs",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"outputFolderId\": \"16N9eP6orKgzzE7GO3tqINjFsvEJuMssr\",\n  \"filePrefix\": \"TEST - \",\n  \"placeholders\": {\n    \"name\": \"[NAME]\",\n    \"certificateTitle\": \"[CERTIFICATE_TITLE]\",\n    \"certificateDescription\": \"[INTRO_TEXT]\",\n    \"eventDate\": \"[DATE]\",\n    \"eventPlace\": \"[PLACE]\",\n    \"eventDescription\": \"[DESCRIPTION]\"\n  },\n  \"templateId\": \"1l3Z046xcKioDjf-fTnxWGSzAAHX-TYCCQZEYhQonTr4\"\n}",
+        "options": {}
+      },
+      "id": "88bfe18f-4e06-4a4e-aa46-64af55f68eb5",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        272,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('Generate Request').first().json.body || {};\nconst cfg = $input.first().json;\nconst errors = [];\nconst isStr = (v) => typeof v === 'string' && v.trim() !== '';\nconst isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);\nif (!isStr(body.requestId)) errors.push('requestId is required');\nconst cert = isObj(body.certificate) ? body.certificate : {};\nconst ev = isObj(body.event) ? body.event : {};\nif (!isObj(body.certificate)) errors.push('certificate is required');\n['id', 'title', 'description'].forEach((k) => { if (!isStr(cert[k])) errors.push('certificate.' + k + ' is required'); });\nif (!isObj(body.event)) errors.push('event is required');\n['date', 'place', 'introText', 'description'].forEach((k) => { if (!isStr(ev[k])) errors.push('event.' + k + ' is required'); });\nconst certKey = isStr(cert.id) ? cert.id.trim() : '';\nif (!['attendance', 'completion'].includes(certKey)) errors.push('certificate.id must be attendance or completion');\nconst months = ['January','February','March','April','May','June','July','August','September','October','November','December'];\nlet formattedDate = '';\nif (isStr(ev.date)) {\n  const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(ev.date.trim());\n  let ok = false;\n  if (m) {\n    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);\n    const dt = new Date(Date.UTC(y, mo - 1, d));\n    ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;\n    if (ok) formattedDate = months[mo - 1] + ' ' + d + ', ' + y;\n  }\n  if (!ok) errors.push('event.date must be a valid date in YYYY-MM-DD format');\n}\nconst list = body.recipients;\nconst recipients = [];\nif (!Array.isArray(list) || list.length < 1) {\n  errors.push('recipients must be a non-empty array');\n} else {\n  if (list.length > 10) errors.push('recipients must contain at most 10 entries');\n  const seen = Object.create(null);\n  list.slice(0, 50).forEach((r, i) => {\n    const label = 'recipients[' + i + ']';\n    if (!isObj(r)) { errors.push(label + ' must be an object'); return; }\n    if (!isStr(r.id)) errors.push(label + '.id is required');\n    else {\n      if (seen[r.id]) errors.push(label + '.id is not unique');\n      seen[r.id] = true;\n    }\n    if (!isStr(r.name)) errors.push(label + '.name is required');\n    recipients.push({ index: i, id: r.id, name: r.name });\n  });\n}\nif (errors.length) {\n  const b = { error: { code: 'INVALID_REQUEST', message: errors.join('; ').slice(0, 500) } };\n  if (isStr(body.requestId)) b.requestId = body.requestId;\n  return [{ json: { kind: 'respond', status: 400, body: b } }];\n}\nconst requestId = body.requestId.trim();\nconst bad = ['/', String.fromCharCode(92), ':', '*', '?', '\"', '<', '>', '|'];\nconst clean = (s) => { let t = String(s).split(/\\s+/).join(' ').trim(); bad.forEach((c) => { t = t.split(c).join(''); }); return t; };\nconst label = recipients.length === 1 ? clean(recipients[0].name).slice(0, 80) : recipients.length + ' recipients';\nconst fileName = cfg.filePrefix + clean(certKey).slice(0, 40) + ' - ' + label + ' - ' + requestId.slice(0, 8) + '.pdf';\nreturn [{ json: { kind: 'job', requestId, certificate: { id: certKey, title: cert.title, description: cert.description }, event: { date: ev.date.trim(), place: ev.place, introText: ev.introText, description: ev.description }, formattedDate, templateId: cfg.templateId, fileName, recipients, skipped: [] } }];"
+      },
+      "id": "598f317d-44b6-4f36-a046-7dc4bfc9c1d3",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "respond",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ad2f3e97-8371-4729-9dc2-9e77e313037a",
+      "name": "Respond Without Generating",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c37283f5-1d6b-461d-9738-3c558fb3d8da",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4288,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "copy",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.templateId }}"
+        },
+        "name": "=TEMP certificate {{ $json.requestId }}",
+        "options": {}
+      },
+      "id": "2e043f7e-f0ec-4357-a6a2-db8816f2c01c",
+      "name": "Copy Template",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1072,
+        672
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "64xKZLqviqp5IK0z",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://slides.googleapis.com/v1/presentations/{{ $json.id }}?fields=slides.objectId",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "id": "173d42b7-5b1e-4eb7-a45d-201ecda0ae79",
+      "name": "Read Template Slides",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1296,
+        880
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "rHfqpuYKSevDZ3Ka",
+          "name": "Unnamed credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Validate Request').first().json;\nconst slides = ($input.first().json.slides || []).map((s) => s.objectId);\nconst baseId = slides[0];\nconst requests = [];\nfor (let i = 1; i < v.recipients.length; i++) {\n  requests.push({ duplicateObject: { objectId: baseId, objectIds: { [baseId]: 'cert_slide_' + i } } });\n}\nslides.slice(1).forEach((id) => requests.push({ deleteObject: { objectId: id } }));\nreturn [{ json: { presentationId: $('Copy Template').first().json.id, baseId, requests, isBatch: v.recipients.length > 1 } }];"
+      },
+      "id": "23a35f41-8b80-48e8-9ede-3c41277c634e",
+      "name": "Plan Slides",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://slides.googleapis.com/v1/presentations/{{ $json.presentationId }}:batchUpdate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: $json.requests }) }}",
+        "options": {}
+      },
+      "id": "d3ce671b-e82f-4915-b080-02d0b75c96ea",
+      "name": "Duplicate Slides",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1808,
+        928
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "rHfqpuYKSevDZ3Ka",
+          "name": "Unnamed credential"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://slides.googleapis.com/v1/presentations/{{ $('Plan Slides').first().json.presentationId }}?fields=slides.objectId",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "id": "09633a38-2631-487e-aeb4-67053963f13e",
+      "name": "Read Deck Slides",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2016,
+        1072
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "rHfqpuYKSevDZ3Ka",
+          "name": "Unnamed credential"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Validate Request').first().json;\nconst ph = $('Config').first().json.placeholders;\nconst presentationId = $('Plan Slides').first().json.presentationId;\nconst slides = ($input.first().json.slides || []).map((s) => s.objectId);\nconst mismatch = slides.length !== v.recipients.length;\nreturn v.recipients.map((r, i) => {\n  const pid = slides[i] || null;\n  const rep = (token, value) => ({ replaceAllText: { containsText: { text: token, matchCase: true }, replaceText: value, pageObjectIds: [pid] } });\n  const requests = pid && !mismatch ? [\n    rep(ph.certificateTitle, v.certificate.title),\n    rep(ph.certificateDescription, v.event.introText),\n    rep(ph.eventDescription, v.event.description),\n    rep(ph.eventDate, v.formattedDate),\n    rep(ph.eventPlace, v.event.place),\n    rep(ph.name, r.name)\n  ] : [];\n  const item = { index: r.index, id: r.id, name: r.name, presentationId, pageObjectId: pid, requests };\n  if (mismatch || !pid) item.problem = 'The certificate slides could not be prepared for this recipient.';\n  return { json: item };\n});"
+      },
+      "id": "981353af-3350-4365-b9d2-353dcebb2315",
+      "name": "Build Fill Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://slides.googleapis.com/v1/presentations/{{ $json.presentationId }}:batchUpdate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: $json.requests }) }}",
+        "options": {}
+      },
+      "id": "2d631725-9c8a-4721-b520-a6a22280ab0b",
+      "name": "Fill Slide",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2416,
+        672
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "rHfqpuYKSevDZ3Ka",
+          "name": "Unnamed credential"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Validate Request').first().json;\nconst items = $('Build Fill Items').all().map((i) => i.json);\nconst res = $input.all().map((i) => i.json);\nconst outcomes = [];\nconst requests = [];\nlet generated = 0;\nitems.forEach((it, i) => {\n  const r = res[i] || {};\n  const base = { index: it.index, id: it.id, name: it.name };\n  let reason = '';\n  if (it.problem) reason = it.problem;\n  else if (r.error) {\n    const e = r.error;\n    reason = 'Could not fill the certificate slide: ' + String(typeof e === 'string' ? e : (e.message || JSON.stringify(e))).slice(0, 200);\n  } else {\n    const rep = r.replies || [];\n    const last = rep[rep.length - 1];\n    const n = last && last.replaceAllText ? last.replaceAllText.occurrencesChanged : 0;\n    if (!n) reason = 'The name placeholder was not found on the certificate slide.';\n  }\n  if (reason) {\n    outcomes.push(Object.assign({}, base, { status: 'failed', reason }));\n    if (it.pageObjectId) requests.push({ deleteObject: { objectId: it.pageObjectId } });\n  } else {\n    outcomes.push(Object.assign({}, base, { status: 'generated' }));\n    generated++;\n  }\n});\n(v.skipped || []).forEach((s) => outcomes.push(s));\noutcomes.sort((a, b) => a.index - b.index);\nconst presentationId = $('Plan Slides').first().json.presentationId;\nreturn [{ json: { anyGenerated: generated > 0, presentationId, tempFileId: presentationId, requests, outcomes } }];"
+      },
+      "id": "eb4b25d7-cdff-4a9e-88e0-e66cad621e98",
+      "name": "Plan Export",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.requests.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "id": "22668ddb-512a-42da-906a-d172a27084b5"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "48775a5d-60fe-4fb6-adbe-8d5d5bc8ca0a",
+      "name": "Any Slide Generated",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2864,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://slides.googleapis.com/v1/presentations/{{ $json.presentationId }}:batchUpdate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: $json.requests }) }}",
+        "options": {}
+      },
+      "id": "cbbb35aa-ae65-441e-9c7f-7a01b1f22a06",
+      "name": "Remove Failed Slides",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3088,
+        592
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "rHfqpuYKSevDZ3Ka",
+          "name": "Unnamed credential"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Plan Export').first().json.presentationId }}"
+        },
+        "options": {
+          "binaryPropertyName": "data",
+          "googleFileConversion": {
+            "conversion": {
+              "slidesToFormat": "application/pdf"
+            }
+          }
+        }
+      },
+      "id": "7434a539-0449-40f5-a4f1-1fcbe94324b1",
+      "name": "Export PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1520,
+        288
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "64xKZLqviqp5IK0z",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "name": "={{ $('Validate Request').first().json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.outputFolderId }}"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "id": "5bd757b5-fb5d-4e4b-85f4-ed292e103098",
+      "name": "Save PDF To Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1744,
+        240
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "64xKZLqviqp5IK0z",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "deleteFile",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Plan Export').first().json.presentationId }}"
+        },
+        "options": {
+          "deletePermanently": true
+        }
+      },
+      "id": "df914803-c66a-495d-979e-ca9bfda1e27d",
+      "name": "Delete Temp Copy",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2192,
+        192
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "64xKZLqviqp5IK0z",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const requestId = $('Validate Request').first().json.requestId;\nlet outcomes, status, httpStatus = 200, error, driveUrl;\nif ($('Build Failure Response').isExecuted) {\n  const f = $('Build Failure Response').first().json;\n  outcomes = f.outcomes;\n  status = f.batchStatus;\n  httpStatus = 502;\n  error = f.error;\n} else {\n  outcomes = $('Plan Export').first().json.outcomes;\n  const g = outcomes.filter((o) => o.status === 'generated').length;\n  const f = outcomes.filter((o) => o.status === 'failed').length;\n  status = g === 0 ? (f === 0 ? 'skipped' : 'failed') : (f > 0 ? 'partial' : 'generated');\n  if (g > 0) { try { driveUrl = $('Save PDF To Drive').first().json.webViewLink; } catch (x) { driveUrl = undefined; } }\n}\nconst count = (s) => outcomes.filter((o) => o.status === s).length;\nconst body = { requestId, status };\nif (driveUrl) body.driveUrl = driveUrl;\nbody.generated = count('generated');\nbody.skipped = count('skipped');\nbody.failed = count('failed');\nif (count('unknown')) body.unknown = count('unknown');\nif (error) body.error = error;\nbody.outcomes = outcomes.map((o) => { const { index, ...rest } = o; return rest; });\nreturn [{ json: { status: httpStatus, body } }];"
+      },
+      "id": "3fc821e7-348f-4c59-8ea4-25ee127d847a",
+      "name": "Finalize Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2432,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Validate Request').first().json;\nconst e = $input.first().json.error;\nlet msg = !e ? 'Unknown error' : (typeof e === 'string' ? e : (e.message || JSON.stringify(e)));\nmsg = String(msg).slice(0, 250);\nlet tempFileId = '';\ntry { tempFileId = $('Copy Template').first().json.id || ''; } catch (x) { tempFileId = ''; }\nconst uncertain = $('Save PDF To Drive').isExecuted;\nconst outcomes = v.recipients.map((r) => ({ index: r.index, id: r.id, name: r.name, status: uncertain ? 'unknown' : 'failed', reason: uncertain ? 'The final outcome is uncertain. The upload was not retried; check the Drive folder before resubmitting.' : 'Generation failed before a PDF was saved: ' + msg }));\n(v.skipped || []).forEach((s) => outcomes.push(s));\noutcomes.sort((a, b) => a.index - b.index);\nreturn [{ json: { tempFileId, batchStatus: uncertain ? 'unknown' : 'failed', outcomes, error: { code: uncertain ? 'OUTCOME_UNCERTAIN' : 'GENERATION_FAILED', message: uncertain ? 'The upload ended with an error, so it is unknown whether the PDF was saved. It was not retried.' : msg } } }];"
+      },
+      "id": "ba804068-cc1e-468b-9eb5-61e041ec8077",
+      "name": "Build Failure Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "deleteFile",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.tempFileId }}"
+        },
+        "options": {
+          "deletePermanently": true
+        }
+      },
+      "id": "8b076ac2-75f8-46f6-bebe-bdb4775b7a15",
+      "name": "Delete Temp Copy After Failure",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2192,
+        480
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "64xKZLqviqp5IK0z",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isBatch }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "batch-generation-condition"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "batch-single-generation-branch",
+      "name": "Batch or Single Generation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1788,
+        928
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Generate Request": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Respond Without Generating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Without Generating": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Copy Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copy Template": {
+      "main": [
+        [
+          {
+            "node": "Read Template Slides",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Template Slides": {
+      "main": [
+        [
+          {
+            "node": "Plan Slides",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Plan Slides": {
+      "main": [
+        [
+          {
+            "node": "Batch or Single Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Slides": {
+      "main": [
+        [
+          {
+            "node": "Read Deck Slides",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Deck Slides": {
+      "main": [
+        [
+          {
+            "node": "Build Fill Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Fill Items": {
+      "main": [
+        [
+          {
+            "node": "Fill Slide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill Slide": {
+      "main": [
+        [
+          {
+            "node": "Plan Export",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Export": {
+      "main": [
+        [
+          {
+            "node": "Any Slide Generated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Slide Generated": {
+      "main": [
+        [
+          {
+            "node": "Remove Failed Slides",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Export PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Failed Slides": {
+      "main": [
+        [
+          {
+            "node": "Export PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export PDF": {
+      "main": [
+        [
+          {
+            "node": "Save PDF To Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save PDF To Drive": {
+      "main": [
+        [
+          {
+            "node": "Delete Temp Copy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Temp Copy": {
+      "main": [
+        [
+          {
+            "node": "Finalize Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize Response": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Failure Response": {
+      "main": [
+        [
+          {
+            "node": "Delete Temp Copy After Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Temp Copy After Failure": {
+      "main": [
+        [
+          {
+            "node": "Finalize Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch or Single Generation?": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Slides",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Deck Slides",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e55b82ab-33a2-46fa-ab0d-8d0bb110aef4",
+  "meta": {
+    "instanceId": "605ffdac6027fa375ee0f19e0635eed9a3455ff2e60c8ba748aa97de0b2e6b03"
+  },
+  "nodeGroups": [
+    {
+      "id": "e5ce8b99-cf9b-46c9-b9f3-ba4a4d6b0144",
+      "name": "Validate request",
+      "nodeIds": [
+        "88bfe18f-4e06-4a4e-aa46-64af55f68eb5",
+        "598f317d-44b6-4f36-a046-7dc4bfc9c1d3",
+        "ad2f3e97-8371-4729-9dc2-9e77e313037a"
+      ],
+      "description": "Checks the certificate, event and recipient details and rejects bad requests with HTTP 400 before any file is created"
+    },
+    {
+      "id": "4a160b64-d7c0-4b0a-b829-d8cb20115929",
+      "name": "Generate compiled PDF",
+      "nodeIds": [
+        "2e043f7e-f0ec-4357-a6a2-db8816f2c01c",
+        "173d42b7-5b1e-4eb7-a45d-201ecda0ae79",
+        "23a35f41-8b80-48e8-9ede-3c41277c634e",
+        "d3ce671b-e82f-4915-b080-02d0b75c96ea",
+        "09633a38-2631-487e-aeb4-67053963f13e",
+        "981353af-3350-4365-b9d2-353dcebb2315",
+        "2d631725-9c8a-4721-b520-a6a22280ab0b",
+        "eb4b25d7-cdff-4a9e-88e0-e66cad621e98",
+        "48775a5d-60fe-4fb6-adbe-8d5d5bc8ca0a",
+        "cbbb35aa-ae65-441e-9c7f-7a01b1f22a06",
+        "7434a539-0449-40f5-a4f1-1fcbe94324b1",
+        "5bd757b5-fb5d-4e4b-85f4-ed292e103098",
+        "df914803-c66a-495d-979e-ca9bfda1e27d",
+        "ba804068-cc1e-468b-9eb5-61e041ec8077",
+        "8b076ac2-75f8-46f6-bebe-bdb4775b7a15",
+        "3fc821e7-348f-4c59-8ea4-25ee127d847a"
+      ],
+      "description": "Copies the template once, adds a filled slide per recipient, uploads one multi-page PDF, removes temp files and builds the batch result"
+    }
+  ],
+  "id": "ZUISC6XXHQQKRAZH",
+  "tags": []
+}

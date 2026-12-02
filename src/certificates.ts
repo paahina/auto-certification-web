@@ -1,14 +1,17 @@
 ﻿export interface CertificateOption { id: string; title: string; description: string }
 
+export interface CertificateOption { id: string; title: string; introText: string; description: string }
+
 export const certificateTypes = [
-  { id: 'attendance', title: 'Certificate of Attendance', description: 'Recognizes participation in an event, workshop, or programme.' },
-  { id: 'completion', title: 'Certificate of Completion', description: 'Confirms completion of the required programme or training.' },
+  { id: 'attendance', title: 'Certificate of Attendance', introText: 'This certificate is presented in recognition of the recipient’s participation.', description: 'Recognizes participation in an event, workshop, or programme.' },
+  { id: 'completion', title: 'Certificate of Completion', introText: 'This certificate is presented in recognition of the recipient’s successful completion.', description: 'Confirms completion of the required programme or training.' },
 ] as const satisfies readonly CertificateOption[]
 
 export interface EventDetails {
   certificateType: CertificateOption
   date: string
   place: string
+  introText: string
   description: string
 }
 
@@ -85,6 +88,7 @@ export function validateEvent(event: EventDetails) {
     errors.date = 'Enter a valid event date.'
   }
   if (!event.place.trim()) errors.place = 'Enter the event place.'
+  if (!event.introText.trim()) errors.introText = 'Enter the general intro text.'
   if (!event.description.trim()) errors.description = 'Enter the event description.'
   return errors
 }

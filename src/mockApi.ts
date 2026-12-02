@@ -26,7 +26,7 @@ export async function previewRecipients(settings: PreviewSettings, mock = false)
 export async function generateCertificates(event: EventDetails, recipients: Recipient[], mock = false): Promise<GenerationResponse> {
   const requestId = crypto.randomUUID()
   if (!mock) {
-    const response = await fetch('/api/certificates/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId, certificate: event.certificateType, event: { date: event.date, place: event.place, description: event.description }, recipients }) })
+    const response = await fetch('/api/certificates/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId, certificate: event.certificateType, event: { date: event.date, place: event.place, introText: event.introText, description: event.description }, recipients }) })
     const text = await response.text()
     let payload: GenerationResponse | { error?: { message?: string; code?: string } }
     try { payload = JSON.parse(text) as typeof payload } catch { throw new Error(`Generation failed with HTTP ${response.status}. The upstream workflow returned a non-JSON response.`) }
