@@ -1,0 +1,222 @@
+{
+  "name": "[TEST] Certificates - Preview Recipients",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "test-preview-recipients",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "cca3fbf7-3600-404a-b1d1-1d60d93bf8e2",
+      "name": "Preview Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        80
+      ],
+      "webhookId": "dad7b744-0c9b-4d32-83df-e604b87e3521",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QxO4lkRqDoe1TeJs",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('Preview Request Webhook').first().json.body || {};\nconst err = (message) => [{ json: { ok: false, status: 400, body: { error: { code: 'INVALID_REQUEST', message } } } }];\nif (typeof body.spreadsheetId !== 'string' || !body.spreadsheetId.trim()) return err('spreadsheetId is required.');\nif (typeof body.range !== 'string' || !body.range.trim()) return err('range is required.');\nlet limit = 10;\nif (body.limit !== undefined) {\n  if (!Number.isInteger(body.limit) || body.limit < 1 || body.limit > 10) return err('limit must be an integer between 1 and 10.');\n  limit = body.limit;\n}\nreturn [{ json: { ok: true, spreadsheetId: body.spreadsheetId.trim(), range: body.range.trim(), limit } }];"
+      },
+      "id": "8aeb6c23-ad7b-4270-bdf9-eb614a2061b1",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "f6d97f64-04d1-4c71-86c1-4153eec6fde5"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c592864a-0d5c-47e8-bf8d-cb4b48a328eb",
+      "name": "Is Input Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ encodeURIComponent($json.spreadsheetId) }}/values/{{ encodeURIComponent($json.range) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "options": {}
+      },
+      "id": "03e66013-d9ec-4ff4-88fa-ff8a2a00ee36",
+      "name": "Read Sheet Range",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        672,
+        0
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "03hUffMRQwpflbjJ",
+          "name": "Google account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $('Validate Input').first().json;\nconst res = $input.first().json;\nconst fail = (code, message) => [{ json: { error: { code, message } } }];\nconst values = res.values || [];\nconst firstCell = values.length && values[0] && values[0][0] !== undefined && values[0][0] !== null ? String(values[0][0]).trim() : '';\nif (firstCell !== 'Name') return fail('INVALID_NAME_HEADER', 'The first cell in the selected column must be Name.');\nconst a1 = String(res.range || req.range);\nconst part = a1.slice(a1.lastIndexOf('!') + 1).split('$').join('');\nconst m = /^[A-Za-z]*(\\d+)/.exec(part);\nconst startRow = m ? Number(m[1]) : 1;\nconst recipients = [];\nconst skipped = [];\nfor (let i = 1; i < values.length; i++) {\n  const cell = values[i] && values[i][0] !== undefined && values[i][0] !== null ? String(values[i][0]).trim() : '';\n  const sourceRow = startRow + i;\n  if (!cell) skipped.push({ sourceRow, reason: 'BLANK_NAME' });\n  else if (recipients.length < req.limit) recipients.push({ id: 'row-' + sourceRow, name: cell, sourceRow });\n  else skipped.push({ sourceRow, reason: 'LIMIT_EXCEEDED' });\n}\nreturn [{ json: { limit: req.limit, recipients, skipped } }];"
+      },
+      "id": "fd1c95b6-605b-486d-8840-0ff7bfcdb674",
+      "name": "Build Preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "90e5b5b2-8827-4859-855a-f84d0e02aefd",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "4425300c-2a63-4c2f-a1e5-27e11f6722a6",
+      "name": "Respond Invalid Input",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        192
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Preview Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Is Input Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Input Valid": {
+      "main": [
+        [
+          {
+            "node": "Read Sheet Range",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sheet Range": {
+      "main": [
+        [
+          {
+            "node": "Build Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Preview": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "67117809-1716-457b-8746-ed534f2dcf5b",
+  "meta": {
+    "instanceId": "605ffdac6027fa375ee0f19e0635eed9a3455ff2e60c8ba748aa97de0b2e6b03"
+  },
+  "nodeGroups": [],
+  "id": "QGdcAVjgsAzI7yYu",
+  "tags": []
+}

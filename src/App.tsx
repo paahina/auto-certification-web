@@ -16,7 +16,18 @@ const fields = [
 function App() {
   const [dark, setDark] = useState(false)
   const [view, setView] = useState<'generate' | 'admin'>('generate')
-  const [editingCertificate, setEditingCertificate] = useState<number | null>(null)
+  const editor = useRef<HTMLDialogElement>(null)
+  const [editorValue, setEditorValue] = useState<CertificateOption | null>(null)
+  function openEditor(value?: CertificateOption) {
+    setEditorValue(value ?? { id: '', title: '', introText: '', description: '' })
+    editor.current?.showModal()
+  }
+  function changeEditor(field: 'title' | 'introText' | 'description', text: string) {
+    if (!editorValue) return
+    const next = { ...editorValue, [field]: text }
+    setEditorValue(next)
+    if (next.id) setCertificateDrafts(items => items.map(item => item.id === next.id ? next : item))
+  }
   const [certificateDrafts, setCertificateDrafts] = useState<CertificateOption[]>(() => {
     try {
       const saved = localStorage.getItem('certificate-objects')
@@ -29,13 +40,15 @@ function App() {
   })
   const now = new Date()
   const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
-  const [event, setEvent] = useState<EventDetails>({ certificateType: certificateTypes[0], date: today, place: '', introText: certificateTypes[0].introText, description: certificateTypes[0].description })
+  const [event, setEvent] = useState<EventDetails>({ certificateType: certificateDrafts[0], date: today, place: '', introText: certificateDrafts[0].introText, description: certificateDrafts[0].description })
   const [errors, setErrors] = useState<ReturnType<typeof validateEvent>>({})
   const [mode, setMode] = useState<'single' | 'batch'>('single')
   const [singleName, setSingleName] = useState('')
+  const [manualNames, setManualNames] = useState<Recipient[]>([])
+  const [sheetName, setSheetName] = useState('')
   const [recipientSearch, setRecipientSearch] = useState('')
   const [source, setSource] = useState<PreviewSettings>({ spreadsheetUrl: '', sheetTab: 'Recipients', nameColumn: 'A' })
-  const [preview, setPreview] = useState<Awaited<ReturnType<typeof previewRecipients>>['preview'] | null>(null)
+  const [preview, setPreview] = useState<(Omit<Awaited<ReturnType<typeof previewRecipients>>['preview'], 'recipients'> & { recipients: (Recipient & { duplicate?: boolean })[] }) | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [load, setLoad] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [loadError, setLoadError] = useState('')
@@ -48,7 +61,7 @@ function App() {
   const previewRequest = useRef(0)
   const recipients = preview?.recipients ?? []
   const visibleRecipients = recipients.filter(row => row.name.toLowerCase().includes(recipientSearch.trim().toLowerCase()))
-  const selectedRecipients = mode === 'single' ? (singleName.trim() ? [{ id: 'single', name: singleName.trim() }] : []) : recipients.filter(row => selected.has(row.id))
+  const selectedRecipients = mode === 'single' ? [...manualNames, ...(singleName.trim() ? [{ id: 'single', name: singleName.trim() }] : [])] : recipients.filter(row => selected.has(row.id))
 
   useEffect(() => {
     if (confirmation) dialog.current?.showModal()
@@ -82,11 +95,28 @@ function App() {
       const response = await previewRecipients(source)
       if (activeRequest !== previewRequest.current) return
       setPreview(response.preview)
+      setSheetName('')
+      setRecipientSearch('')
       setSelected(new Set(response.preview.recipients.map(row => row.id)))
       setLoad('ready')
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'The recipient preview could not be loaded.')
       setLoad('error')
+    }
+  }
+
+  function addRecipient() {
+    const name = (mode === 'single' ? singleName : sheetName).trim()
+    if (!name || pending || (mode === 'single' ? manualNames.length : selected.size) >= 10) return
+    const row = { id: crypto.randomUUID(), name }
+    if (mode === 'single') {
+      setManualNames(items => [...items, row])
+      setSingleName('')
+    } else if (preview) {
+      setPreview({ ...preview, recipients: [...preview.recipients, row] })
+      setSelected(ids => new Set([...ids, row.id]))
+      setSheetName('')
+      setRecipientSearch('')
     }
   }
 
@@ -157,8 +187,43 @@ function App() {
       <main className="frame py-8 lg:py-10">
         {view === 'admin' ? <section className="panel admin-panel" aria-labelledby="admin-title">
           <div className="p-6 sm:p-8"><p className="eyebrow mb-2">Administration</p><h2 id="admin-title" className="text-2xl font-bold tracking-tight">Certificate objects</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Manage the title, general intro text, and description used when a certificate type is selected.</p></div>
-          <div className="admin-cards">{certificateDrafts.map((draft, index) => <button type="button" className="admin-object-card" key={draft.id} onClick={() => setEditingCertificate(index)}><span className="admin-object-icon"><Icon name="file" /></span><span><strong>{draft.title || 'Untitled certificate'}</strong><small>{draft.id}</small></span><Icon name="chevron" className="ml-auto" /></button>)}</div>
-          {editingCertificate !== null && <div className="admin-modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setEditingCertificate(null) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="edit-certificate-title"><div className="flex items-start justify-between gap-4"><div><p className="eyebrow mb-1">Certificate object</p><h3 id="edit-certificate-title" className="text-xl font-bold">Edit certificate</h3></div><button type="button" className="icon-button" aria-label="Close editor" onClick={() => setEditingCertificate(null)}>×</button></div><div className="mt-6 grid gap-4">{(['title', 'introText', 'description'] as const).map(field => <div className="field" key={field}><label htmlFor={'edit-' + field}>{field === 'introText' ? 'General intro text' : field === 'title' ? 'Certificate title' : 'Description'}</label>{field === 'title' ? <input id={'edit-' + field} value={certificateDrafts[editingCertificate][field]} onChange={e => setCertificateDrafts(items => items.map((item, i) => i === editingCertificate ? { ...item, [field]: e.target.value } : item))} /> : <textarea id={'edit-' + field} value={certificateDrafts[editingCertificate][field]} onChange={e => setCertificateDrafts(items => items.map((item, i) => i === editingCertificate ? { ...item, [field]: e.target.value } : item))} />}</div>)}</div><div className="mt-6 flex justify-end"><button type="button" className="button-primary" onClick={() => setEditingCertificate(null)}>Done</button></div></section></div>}
+          <div className="px-6 pb-4">
+            <button type="button" className="button-primary" onClick={() => openEditor()}>Add certificate</button>
+          </div>
+          <div className="admin-cards">{certificateDrafts.map(draft => (
+            <button type="button" className="admin-object-card" key={draft.id} onClick={() => openEditor(draft)}>
+              <span className="admin-object-icon"><Icon name="file" /></span>
+              <strong>{draft.title || 'Untitled certificate'}</strong><Icon name="chevron" className="ml-auto" />
+            </button>
+          ))}</div>
+          <dialog ref={editor} className="admin-modal" aria-labelledby="certificate-editor-title" onClose={() => setEditorValue(null)}>
+            {editorValue && <form onSubmit={e => {
+              e.preventDefault()
+              if (!editorValue.id) {
+                const created = { ...editorValue, id: 'custom-' + crypto.randomUUID() }
+                setCertificateDrafts(items => [...items, created])
+              }
+              editor.current?.close()
+            }}>
+              <h3 id="certificate-editor-title" className="text-xl font-bold">{editorValue.id ? 'Edit certificate' : 'Add certificate'}</h3>
+              <div className="mt-6 grid gap-4">
+                {(['title', 'introText', 'description'] as const).map(field => {
+                  const props = {
+                    id: 'editor-' + field, value: editorValue[field], required: true,
+                    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => changeEditor(field, e.target.value),
+                  }
+                  return <div className="field" key={field}>
+                    <label htmlFor={props.id}>{field === 'title' ? 'Certificate title' : field === 'introText' ? 'General intro text' : 'Description'}</label>
+                    {field === 'title' ? <input {...props} autoFocus /> : <textarea {...props} />}
+                  </div>
+                })}
+              </div>
+              <div className="mt-6 flex justify-end gap-3">
+                {!editorValue.id && <button type="button" className="button-secondary" onClick={() => editor.current?.close()}>Cancel</button>}
+                <button className="button-primary" disabled={!editorValue.title.trim() || !editorValue.introText.trim() || !editorValue.description.trim()}>{editorValue.id ? 'Done' : 'Create certificate'}</button>
+              </div>
+            </form>}
+          </dialog>
           <div className="flex justify-end border-t border-line p-6"><button type="button" className="button-primary" onClick={() => setView('generate')}>Return to generation form</button></div>
         </section> : <>
         <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -167,7 +232,6 @@ function App() {
             <h2 className="text-2xl font-bold tracking-tight sm:text-[28px]">Create certificates</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Enter the event once, review recipients, then confirm the batch.</p>
           </div>
-          <p className="flex items-center gap-2 text-xs font-medium text-muted"><span aria-hidden="true" className="size-2 rounded-full bg-warn" /> Simulation mode</p>
         </div>
 
         <form className="workspace" noValidate onSubmit={review}>
@@ -211,15 +275,22 @@ function App() {
             </div>
           </section>
           <section className="panel" aria-labelledby="recipients-title">
-            <SectionHeader step={2} id="recipients-title" title="Recipients" subtitle="Choose a single recipient or preview a Google Sheet" />
+            <SectionHeader step={2} id="recipients-title" title="Recipients" subtitle="Enter recipient names or preview a Google Sheet" />
             <div className="mode-tabs" role="tablist">
-              <button type="button" className={mode === 'single' ? 'mode-tab active' : 'mode-tab'} onClick={() => { setMode('single'); setPreview(null); setSelected(new Set()); setLoad('idle'); previewRequest.current += 1 }}>Single recipient</button>
+              <button type="button" className={mode === 'single' ? 'mode-tab active' : 'mode-tab'} onClick={() => { setMode('single'); setPreview(null); setSelected(new Set()); setLoad('idle'); previewRequest.current += 1 }}>Enter names</button>
               <button type="button" className={mode === 'batch' ? 'mode-tab active' : 'mode-tab'} onClick={() => { setMode('batch'); setPreview(null); setSelected(new Set()); setLoad('idle'); previewRequest.current += 1 }}>Batch from Google Sheets</button>
             </div>
             {mode === 'single' && <div className="p-6">
-              <div className="field"><label htmlFor="singleName">Full name <span className="text-bad" aria-hidden="true">*</span></label><input id="singleName" value={singleName} disabled={pending} placeholder="e.g. Ana Reyes" onChange={e => { setSingleName(e.target.value); setResult(null) }} /></div>
+              <div className="field"><label htmlFor="singleName">Full name <span className="text-bad" aria-hidden="true">*</span></label><input id="singleName" value={singleName} disabled={pending || manualNames.length >= 10} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addRecipient() } }} placeholder="e.g. Ana Reyes" onChange={e => { setSingleName(e.target.value); setResult(null) }} /></div>
               <p className="mt-3 text-xs text-muted">Surrounding whitespace is trimmed. Capitalization, punctuation, accents, and internal spaces are preserved.</p>
-              <div className="mt-5 flex justify-end"><button className="button-primary" disabled={pending || !singleName.trim()}>Review batch <Icon name="chevron" /></button></div>
+              <button type="button" className="button-secondary mt-3" disabled={pending || !singleName.trim() || manualNames.length >= 10} onClick={addRecipient}>Add recipient</button>
+              <ul className="mt-3 space-y-2">{manualNames.map(row => (
+                <li key={row.id} className="flex items-center justify-between gap-2">
+                  {row.name}<button type="button" className="text-action" disabled={pending} aria-label={'Remove ' + row.name} onClick={() => setManualNames(items => items.filter(item => item.id !== row.id))}>Remove</button>
+                </li>
+              ))}</ul>
+              <p className="text-sm text-muted">{selectedRecipients.length} of 10 recipients</p>
+              <div className="mt-5 flex justify-end"><button className="button-primary" disabled={pending || !selectedRecipients.length}>Review batch <Icon name="chevron" /></button></div>
             </div>}
             {mode === 'batch' && <div className="space-y-4 p-6">
               <div className="field"><label htmlFor="spreadsheetUrl">Google Sheets URL</label><input id="spreadsheetUrl" value={source.spreadsheetUrl} placeholder="https://docs.google.com/spreadsheets/d/..." onChange={e => updateSource('spreadsheetUrl', e.target.value)} /></div>
@@ -239,10 +310,16 @@ function App() {
               <button type="button" className="button-secondary mt-5" onClick={() => void refreshRecipients()}>Retry load</button>
             </div>}
             {mode === 'batch' && load === 'ready' && preview && <>
+              <div className="field p-6">
+                <label htmlFor="sheet-name">Add a recipient to this batch</label>
+                <input id="sheet-name" value={sheetName} disabled={pending} onChange={e => setSheetName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addRecipient() } }} />
+                <button type="button" className="button-secondary mt-3" disabled={pending || !sheetName.trim() || selected.size >= 10} onClick={addRecipient}>Add recipient</button>
+                {selected.size >= 10 && <p className="mt-2 text-xs text-muted">Deselect a recipient to add another. Each batch allows 10.</p>}
+              </div>
               {recipients.length === 0 ? <div className="recipient-state" role="status">No recipients found. Refresh the list to try again.</div> : <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-6 py-3">
                   <p className="text-sm font-semibold" aria-live="polite">{selected.size} of {recipients.length} recipients selected</p>
-                  <button type="button" className="text-action text-xs" disabled={pending} onClick={() => setSelected(selected.size === recipients.length ? new Set() : new Set(recipients.map(row => row.id)))}>{selected.size === recipients.length ? 'Clear all' : 'Select all'}</button>
+                  <button type="button" className="text-action text-xs" disabled={pending} onClick={() => setSelected(selected.size === Math.min(10, recipients.length) ? new Set() : new Set(recipients.slice(0, 10).map(row => row.id)))}>{selected.size === Math.min(10, recipients.length) ? 'Clear all' : recipients.length > 10 ? 'Select first 10' : 'Select all'}</button>
                 </div>
                 <div className="border-b border-line px-6 py-3"><label className="sr-only" htmlFor="recipient-search">Search recipients</label><input id="recipient-search" className="w-full rounded-lg border border-faint bg-surface px-3 py-2 text-sm" value={recipientSearch} placeholder="Search recipient names…" onChange={e => setRecipientSearch(e.target.value)} /></div>
                 <div className="max-h-[365px] overflow-auto">
@@ -258,7 +335,7 @@ function App() {
                       {visibleRecipients.map(row => {
                         const included = selected.has(row.id)
                         return <tr key={row.id} className={included ? 'bg-primary-surface text-primary-on-surface' : 'hover:bg-subtle'}>
-                          <td className="px-6 py-3.5"><input type="checkbox" aria-label={`Select ${row.name}, row ${row.id}`} checked={included} disabled={pending} onChange={() => toggleRecipient(row.id)} /></td>
+                          <td className="px-6 py-3.5"><input type="checkbox" aria-label={`Select ${row.name}, row ${row.id}`} checked={included} disabled={pending || (!included && selected.size >= 10)} onChange={() => toggleRecipient(row.id)} /></td>
                           <td className="px-2 py-3.5 text-sm font-semibold">{row.name}</td>
                           <td className="px-6 py-3.5 text-right">{row.duplicate && <span className="pill inline-flex items-center gap-1 bg-warn-soft text-warn"><Icon name="warning" className="size-3" /> Possible duplicate</span>}</td>
                         </tr>
@@ -285,7 +362,7 @@ function App() {
             </div>}
             {(!result && pending) && <div className="flex items-center gap-4 p-6">
               <span className="spinner size-8" aria-hidden="true" />
-              <div><p className="font-semibold">Submitting batch…</p><p className="mt-1 text-sm text-muted">Simulating certificate generation.</p></div>
+              <div><p className="font-semibold">Generating certificates…</p><p className="mt-1 text-sm text-muted">Preparing your certificate deck.</p></div>
               <span className="pill ml-auto hidden bg-warn-soft text-warn sm:inline-block">Submitting</span>
             </div>}
             {result && <div className="result-layout sm:items-start">
@@ -297,16 +374,14 @@ function App() {
                     {result.results.some(row => row.status === 'failed') && <span className="pill bg-warn-soft text-warn">Action needed</span>}
                   </div>
                   <p className="mt-2 text-lg font-bold"><span className="text-ok">{result.results.filter(row => row.status === 'generated').length} generated</span> <span className="text-faint">·</span> <span className="text-muted">{result.results.filter(row => row.status === 'skipped').length} skipped</span> <span className="text-faint">·</span> <span className="text-bad">{result.results.filter(row => row.status === 'failed').length} failed</span></p>
-                  <ul className="mt-2 space-y-2 text-sm text-muted">{result.results.map(row => <li key={row.id}><strong>{row.name}</strong> — {row.status}{row.reason ? `: ${row.reason}` : ''}{row.driveUrl && <> · <a className="text-action" href={row.driveUrl} target="_blank" rel="noreferrer">Open PDF</a></>}</li>)}</ul>
-                  <p className="mt-2 text-sm text-muted">{result.results.some(row => row.status === 'failed') ? 'Some certificates need attention.' : 'Your certificate PDF was generated successfully.'}</p>
-                  <div className="mt-4 flex flex-wrap items-center gap-3"><span className={`pill ${result.results.some(row => row.status === 'failed') ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'}`}>{result.results.some(row => row.status === 'failed') ? 'Completed with errors' : 'Successful'}</span>{result.driveUrl && <a className="button-primary" href={result.driveUrl} target="_blank" rel="noreferrer">View or download PDF <Icon name="file" className="size-4" /></a>}</div>
+                  <p className="mt-2 text-sm text-muted">{result.results.some(row => row.status === 'failed') ? 'Some certificates need attention.' : 'Your certificate deck was generated successfully.'}</p>
+                  <div className="mt-4 flex flex-wrap items-center gap-3"><span className={`pill ${result.results.some(row => row.status === 'failed') ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'}`}>{result.results.some(row => row.status === 'failed') ? 'Completed with errors' : 'Successful'}</span>{result.presentationUrl && <a className="button-primary" href={result.presentationUrl} target="_blank" rel="noreferrer">Open editable certificate deck <Icon name="file" className="size-4" /></a>}</div>
                 </div>
               </div>
             </div>}
             {generationError && !pending && <div className="m-6 rounded-xl bg-bad-soft p-5 text-sm text-bad" role="alert"><strong>Generation failed</strong><p className="mt-1 text-muted">{generationError}</p></div>}
           </div>
         </section>
-        <p className="mt-6 text-xs text-muted">Mock mode is active. Preview and generation do not call n8n or create Drive files.</p>
         </>}
       </main>
 

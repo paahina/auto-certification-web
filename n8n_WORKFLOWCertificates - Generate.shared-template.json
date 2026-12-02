@@ -42,7 +42,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const body = $('Generate Request').first().json.body || {};\nconst cfg = $input.first().json;\nconst errors = [];\nconst isStr = (v) => typeof v === 'string' && v.trim() !== '';\nconst isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);\nif (!isStr(body.requestId)) errors.push('requestId is required');\nconst cert = isObj(body.certificate) ? body.certificate : {};\nconst ev = isObj(body.event) ? body.event : {};\nif (!isObj(body.certificate)) errors.push('certificate is required');\n['id', 'title', 'description'].forEach((k) => { if (!isStr(cert[k])) errors.push('certificate.' + k + ' is required'); });\nif (!isObj(body.event)) errors.push('event is required');\n['date', 'place', 'introText', 'description'].forEach((k) => { if (!isStr(ev[k])) errors.push('event.' + k + ' is required'); });\nconst certKey = isStr(cert.id) ? cert.id.trim() : '';\nif (!['attendance', 'completion'].includes(certKey)) errors.push('certificate.id must be attendance or completion');\nconst months = ['January','February','March','April','May','June','July','August','September','October','November','December'];\nlet formattedDate = '';\nif (isStr(ev.date)) {\n  const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(ev.date.trim());\n  let ok = false;\n  if (m) {\n    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);\n    const dt = new Date(Date.UTC(y, mo - 1, d));\n    ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;\n    if (ok) formattedDate = months[mo - 1] + ' ' + d + ', ' + y;\n  }\n  if (!ok) errors.push('event.date must be a valid date in YYYY-MM-DD format');\n}\nconst list = body.recipients;\nconst recipients = [];\nif (!Array.isArray(list) || list.length < 1) {\n  errors.push('recipients must be a non-empty array');\n} else {\n  if (list.length > 10) errors.push('recipients must contain at most 10 entries');\n  const seen = Object.create(null);\n  list.slice(0, 50).forEach((r, i) => {\n    const label = 'recipients[' + i + ']';\n    if (!isObj(r)) { errors.push(label + ' must be an object'); return; }\n    if (!isStr(r.id)) errors.push(label + '.id is required');\n    else {\n      if (seen[r.id]) errors.push(label + '.id is not unique');\n      seen[r.id] = true;\n    }\n    if (!isStr(r.name)) errors.push(label + '.name is required');\n    recipients.push({ index: i, id: r.id, name: r.name });\n  });\n}\nif (errors.length) {\n  const b = { error: { code: 'INVALID_REQUEST', message: errors.join('; ').slice(0, 500) } };\n  if (isStr(body.requestId)) b.requestId = body.requestId;\n  return [{ json: { kind: 'respond', status: 400, body: b } }];\n}\nconst requestId = body.requestId.trim();\nconst bad = ['/', String.fromCharCode(92), ':', '*', '?', '\"', '<', '>', '|'];\nconst clean = (s) => { let t = String(s).split(/\\s+/).join(' ').trim(); bad.forEach((c) => { t = t.split(c).join(''); }); return t; };\nconst label = recipients.length === 1 ? clean(recipients[0].name).slice(0, 80) : recipients.length + ' recipients';\nconst fileName = cfg.filePrefix + clean(certKey).slice(0, 40) + ' - ' + label + ' - ' + requestId.slice(0, 8) + '.pdf';\nreturn [{ json: { kind: 'job', requestId, certificate: { id: certKey, title: cert.title, description: cert.description }, event: { date: ev.date.trim(), place: ev.place, introText: ev.introText, description: ev.description }, formattedDate, templateId: cfg.templateId, fileName, recipients, skipped: [] } }];"
+        "jsCode": "const body = $('Generate Request').first().json.body || {};\nconst cfg = $input.first().json;\nconst errors = [];\nconst isStr = (v) => typeof v === 'string' && v.trim() !== '';\nconst isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);\nif (!isStr(body.requestId)) errors.push('requestId is required');\nconst cert = isObj(body.certificate) ? body.certificate : {};\nconst ev = isObj(body.event) ? body.event : {};\nif (!isObj(body.certificate)) errors.push('certificate is required');\n['id', 'title', 'description'].forEach((k) => { if (!isStr(cert[k])) errors.push('certificate.' + k + ' is required'); });\nif (!isObj(body.event)) errors.push('event is required');\n['date', 'place', 'introText', 'description'].forEach((k) => { if (!isStr(ev[k])) errors.push('event.' + k + ' is required'); });\nconst certKey = isStr(cert.id) ? cert.id.trim() : '';\nif (!/^(?:attendance|completion|custom-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(certKey)) errors.push('Invalid certificate.id');\nconst months = ['January','February','March','April','May','June','July','August','September','October','November','December'];\nlet formattedDate = '';\nif (isStr(ev.date)) {\n  const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(ev.date.trim());\n  let ok = false;\n  if (m) {\n    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);\n    const dt = new Date(Date.UTC(y, mo - 1, d));\n    ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;\n    if (ok) formattedDate = months[mo - 1] + ' ' + d + ', ' + y;\n  }\n  if (!ok) errors.push('event.date must be a valid date in YYYY-MM-DD format');\n}\nconst list = body.recipients;\nconst recipients = [];\nif (!Array.isArray(list) || list.length < 1) {\n  errors.push('recipients must be a non-empty array');\n} else {\n  if (list.length > 10) errors.push('recipients must contain at most 10 entries');\n  const seen = Object.create(null);\n  list.slice(0, 50).forEach((r, i) => {\n    const label = 'recipients[' + i + ']';\n    if (!isObj(r)) { errors.push(label + ' must be an object'); return; }\n    if (!isStr(r.id)) errors.push(label + '.id is required');\n    else {\n      if (seen[r.id]) errors.push(label + '.id is not unique');\n      seen[r.id] = true;\n    }\n    if (!isStr(r.name)) errors.push(label + '.name is required');\n    recipients.push({ index: i, id: r.id, name: r.name });\n  });\n}\nif (errors.length) {\n  const b = { error: { code: 'INVALID_REQUEST', message: errors.join('; ').slice(0, 500) } };\n  if (isStr(body.requestId)) b.requestId = body.requestId;\n  return [{ json: { kind: 'respond', status: 400, body: b } }];\n}\nconst requestId = body.requestId.trim();\nconst bad = ['/', String.fromCharCode(92), ':', '*', '?', '\"', '<', '>', '|'];\nconst clean = (s) => { let t = String(s).split(/\\s+/).join(' ').trim(); bad.forEach((c) => { t = t.split(c).join(''); }); return t; };\nconst label = recipients.length === 1 ? clean(recipients[0].name).slice(0, 80) : recipients.length + ' recipients';\nconst fileName = cfg.filePrefix + clean(certKey).slice(0, 40) + ' - ' + label + ' - ' + requestId.slice(0, 8);\nreturn [{ json: { kind: 'job', requestId, certificate: { id: certKey, title: cert.title, description: cert.description }, event: { date: ev.date.trim(), place: ev.place, introText: ev.introText, description: ev.description }, formattedDate, templateId: cfg.templateId, fileName, recipients, skipped: [] } }];"
       },
       "id": "598f317d-44b6-4f36-a046-7dc4bfc9c1d3",
       "name": "Validate Request",
@@ -110,8 +110,19 @@
           "mode": "id",
           "value": "={{ $json.templateId }}"
         },
-        "name": "=TEMP certificate {{ $json.requestId }}",
-        "options": {}
+        "name": "={{ $json.fileName }}",
+        "options": {},
+        "sameFolder": false,
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.outputFolderId }}"
+        }
       },
       "id": "2e043f7e-f0ec-4357-a6a2-db8816f2c01c",
       "name": "Copy Template",
@@ -149,7 +160,8 @@
           "id": "rHfqpuYKSevDZ3Ka",
           "name": "Unnamed credential"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -278,7 +290,7 @@
           },
           "conditions": [
             {
-              "leftValue": "={{ $json.requests.length }}",
+              "leftValue": "={{ $json.anyGenerated ? $json.requests.length : 0 }}",
               "rightValue": 0,
               "operator": {
                 "type": "number",
@@ -329,101 +341,7 @@
     },
     {
       "parameters": {
-        "operation": "download",
-        "fileId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "={{ $('Plan Export').first().json.presentationId }}"
-        },
-        "options": {
-          "binaryPropertyName": "data",
-          "googleFileConversion": {
-            "conversion": {
-              "slidesToFormat": "application/pdf"
-            }
-          }
-        }
-      },
-      "id": "7434a539-0449-40f5-a4f1-1fcbe94324b1",
-      "name": "Export PDF",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        1520,
-        288
-      ],
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "64xKZLqviqp5IK0z",
-          "name": "Google Drive account"
-        }
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
-      "parameters": {
-        "name": "={{ $('Validate Request').first().json.fileName }}",
-        "driveId": {
-          "__rl": true,
-          "mode": "list",
-          "value": "My Drive"
-        },
-        "folderId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "={{ $('Config').first().json.outputFolderId }}"
-        },
-        "options": {
-          "simplifyOutput": false
-        }
-      },
-      "id": "5bd757b5-fb5d-4e4b-85f4-ed292e103098",
-      "name": "Save PDF To Drive",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        1744,
-        240
-      ],
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "64xKZLqviqp5IK0z",
-          "name": "Google Drive account"
-        }
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
-      "parameters": {
-        "operation": "deleteFile",
-        "fileId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "={{ $('Plan Export').first().json.presentationId }}"
-        },
-        "options": {
-          "deletePermanently": true
-        }
-      },
-      "id": "df914803-c66a-495d-979e-ca9bfda1e27d",
-      "name": "Delete Temp Copy",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        2192,
-        192
-      ],
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "64xKZLqviqp5IK0z",
-          "name": "Google Drive account"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "jsCode": "const requestId = $('Validate Request').first().json.requestId;\nlet outcomes, status, httpStatus = 200, error, driveUrl;\nif ($('Build Failure Response').isExecuted) {\n  const f = $('Build Failure Response').first().json;\n  outcomes = f.outcomes;\n  status = f.batchStatus;\n  httpStatus = 502;\n  error = f.error;\n} else {\n  outcomes = $('Plan Export').first().json.outcomes;\n  const g = outcomes.filter((o) => o.status === 'generated').length;\n  const f = outcomes.filter((o) => o.status === 'failed').length;\n  status = g === 0 ? (f === 0 ? 'skipped' : 'failed') : (f > 0 ? 'partial' : 'generated');\n  if (g > 0) { try { driveUrl = $('Save PDF To Drive').first().json.webViewLink; } catch (x) { driveUrl = undefined; } }\n}\nconst count = (s) => outcomes.filter((o) => o.status === s).length;\nconst body = { requestId, status };\nif (driveUrl) body.driveUrl = driveUrl;\nbody.generated = count('generated');\nbody.skipped = count('skipped');\nbody.failed = count('failed');\nif (count('unknown')) body.unknown = count('unknown');\nif (error) body.error = error;\nbody.outcomes = outcomes.map((o) => { const { index, ...rest } = o; return rest; });\nreturn [{ json: { status: httpStatus, body } }];"
+        "jsCode": "const requestId = $('Validate Request').first().json.requestId;\nlet outcomes, status, httpStatus = 200, error, presentationUrl;\nif ($('Build Failure Response').isExecuted) {\n  const f = $('Build Failure Response').first().json;\n  outcomes = f.outcomes;\n  status = f.batchStatus;\n  httpStatus = 502;\n  error = f.error;\n} else {\n  const plan = $('Plan Export').first().json;\n  outcomes = plan.outcomes;\n  const g = outcomes.filter((o) => o.status === 'generated').length;\n  const f = outcomes.filter((o) => o.status === 'failed').length;\n  status = g === 0 ? (f === 0 ? 'skipped' : 'failed') : (f > 0 ? 'partial' : 'generated');\n  if (g > 0) {\n    if (typeof plan.presentationId === 'string' && plan.presentationId.trim()) {\n      presentationUrl = 'https://docs.google.com/presentation/d/' + encodeURIComponent(plan.presentationId.trim()) + '/edit';\n    } else {\n      status = 'unknown';\n      httpStatus = 502;\n      error = { code: 'MISSING_PRESENTATION_ID', message: 'Slides were filled, but the deck ID is missing. Check the output folder before retrying.' };\n      outcomes = outcomes.map(o => o.status === 'generated' ? { ...o, status: 'unknown', reason: error.message } : o);\n    }\n  }\n}\nconst count = (s) => outcomes.filter((o) => o.status === s).length;\nconst body = { requestId, status };\nif (presentationUrl) body.presentationUrl = presentationUrl;\nbody.generated = count('generated');\nbody.skipped = count('skipped');\nbody.failed = count('failed');\nif (count('unknown')) body.unknown = count('unknown');\nif (error) body.error = error;\nbody.outcomes = outcomes.map((o) => { const { index, ...rest } = o; return rest; });\nreturn [{ json: { status: httpStatus, body } }];"
       },
       "id": "3fc821e7-348f-4c59-8ea4-25ee127d847a",
       "name": "Finalize Response",
@@ -436,7 +354,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const v = $('Validate Request').first().json;\nconst e = $input.first().json.error;\nlet msg = !e ? 'Unknown error' : (typeof e === 'string' ? e : (e.message || JSON.stringify(e)));\nmsg = String(msg).slice(0, 250);\nlet tempFileId = '';\ntry { tempFileId = $('Copy Template').first().json.id || ''; } catch (x) { tempFileId = ''; }\nconst uncertain = $('Save PDF To Drive').isExecuted;\nconst outcomes = v.recipients.map((r) => ({ index: r.index, id: r.id, name: r.name, status: uncertain ? 'unknown' : 'failed', reason: uncertain ? 'The final outcome is uncertain. The upload was not retried; check the Drive folder before resubmitting.' : 'Generation failed before a PDF was saved: ' + msg }));\n(v.skipped || []).forEach((s) => outcomes.push(s));\noutcomes.sort((a, b) => a.index - b.index);\nreturn [{ json: { tempFileId, batchStatus: uncertain ? 'unknown' : 'failed', outcomes, error: { code: uncertain ? 'OUTCOME_UNCERTAIN' : 'GENERATION_FAILED', message: uncertain ? 'The upload ended with an error, so it is unknown whether the PDF was saved. It was not retried.' : msg } } }];"
+        "jsCode": "const v = $('Validate Request').first().json;\nconst e = $input.first().json.error;\nlet msg = !e ? 'Unknown error' : (typeof e === 'string' ? e : (e.message || JSON.stringify(e)));\nmsg = String(msg).slice(0, 250);\nconst outcomes = v.recipients.map(r => ({ ...r, status: 'failed', reason: msg }));\nreturn [{ json: { outcomes, batchStatus: 'failed', error: { code: 'GENERATION_FAILED', message: msg } } }];"
       },
       "id": "ba804068-cc1e-468b-9eb5-61e041ec8077",
       "name": "Build Failure Response",
@@ -449,34 +367,6 @@
     },
     {
       "parameters": {
-        "operation": "deleteFile",
-        "fileId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "={{ $json.tempFileId }}"
-        },
-        "options": {
-          "deletePermanently": true
-        }
-      },
-      "id": "8b076ac2-75f8-46f6-bebe-bdb4775b7a15",
-      "name": "Delete Temp Copy After Failure",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        2192,
-        480
-      ],
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "64xKZLqviqp5IK0z",
-          "name": "Google Drive account"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -486,7 +376,7 @@
           },
           "conditions": [
             {
-              "leftValue": "={{ $json.isBatch }}",
+              "leftValue": "={{ $json.requests.length > 0 }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -589,7 +479,13 @@
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "Build Failure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Plan Slides": {
@@ -683,7 +579,7 @@
         ],
         [
           {
-            "node": "Export PDF",
+            "node": "Finalize Response",
             "type": "main",
             "index": 0
           }
@@ -694,61 +590,14 @@
       "main": [
         [
           {
-            "node": "Export PDF",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Build Failure Response",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Export PDF": {
-      "main": [
-        [
-          {
-            "node": "Save PDF To Drive",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Build Failure Response",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Save PDF To Drive": {
-      "main": [
-        [
-          {
-            "node": "Delete Temp Copy",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Build Failure Response",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Delete Temp Copy": {
-      "main": [
-        [
-          {
             "node": "Finalize Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Response",
             "type": "main",
             "index": 0
           }
@@ -767,17 +616,6 @@
       ]
     },
     "Build Failure Response": {
-      "main": [
-        [
-          {
-            "node": "Delete Temp Copy After Failure",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Delete Temp Copy After Failure": {
       "main": [
         [
           {
@@ -829,7 +667,7 @@
     },
     {
       "id": "4a160b64-d7c0-4b0a-b829-d8cb20115929",
-      "name": "Generate compiled PDF",
+      "name": "Generate editable certificates",
       "nodeIds": [
         "2e043f7e-f0ec-4357-a6a2-db8816f2c01c",
         "173d42b7-5b1e-4eb7-a45d-201ecda0ae79",
@@ -841,14 +679,10 @@
         "eb4b25d7-cdff-4a9e-88e0-e66cad621e98",
         "48775a5d-60fe-4fb6-adbe-8d5d5bc8ca0a",
         "cbbb35aa-ae65-441e-9c7f-7a01b1f22a06",
-        "7434a539-0449-40f5-a4f1-1fcbe94324b1",
-        "5bd757b5-fb5d-4e4b-85f4-ed292e103098",
-        "df914803-c66a-495d-979e-ca9bfda1e27d",
         "ba804068-cc1e-468b-9eb5-61e041ec8077",
-        "8b076ac2-75f8-46f6-bebe-bdb4775b7a15",
         "3fc821e7-348f-4c59-8ea4-25ee127d847a"
       ],
-      "description": "Copies the template once, adds a filled slide per recipient, uploads one multi-page PDF, removes temp files and builds the batch result"
+      "description": "Fill a copy of the shared template and return its Google Slides link."
     }
   ],
   "id": "ZUISC6XXHQQKRAZH",

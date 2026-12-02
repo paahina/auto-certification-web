@@ -37,7 +37,7 @@ export async function generateCertificates(event: EventDetails, recipients: Reci
     const wrapped = payload as GenerationResponse & { body?: GenerationResponse & { outcomes?: GenerationResponse['results'] } }
     const batch = (wrapped.body && typeof wrapped.body === 'object' ? wrapped.body : wrapped) as GenerationResponse & { outcomes?: GenerationResponse['results']; driveUrl?: string }
     if (!batch.results && batch.outcomes) {
-      return { requestId: batch.requestId, results: batch.outcomes, driveUrl: batch.driveUrl, status: batch.status, mock: false }
+      return { requestId: batch.requestId, results: batch.outcomes, presentationUrl: batch.presentationUrl, status: batch.status, mock: false }
     }
     return batch as GenerationResponse
   }
